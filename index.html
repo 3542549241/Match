@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>HAAVK 核心终端 | 安全访问门户</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0c12;
+            font-family: 'Fira Code', 'Monaco', 'Cascadia Code', 'Courier New', monospace;
+            height: 100vh;
+            overflow: hidden;
+            color: #ccddee;
+        }
+
+        /* 主容器 */
+        .dashboard {
+            display: flex;
+            flex-direction: row;
+            height: 100%;
+            width: 100%;
+            background: radial-gradient(circle at 20% 30%, #0f1219, #030507);
+            position: relative;
+        }
+
+        /* 左侧登录面板 + 右侧内容区域 (动态) */
+        .main-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            transition: all 0.2s;
+            overflow: hidden;
+        }
+
+        /* 右侧日志终端 - 调整宽度比例: 约占 1/4 或 2/5 (使用max-width + flex基础) */
+        .terminal-panel {
+            width: 30%;          /* 默认占30% 约为2/5内，移动端自适应 */
+            min-width: 240px;
+            max-width: 360px;
+            background: #0b0e14;
+            border-left: 1px solid #1f3a3f;
+            display: flex;
+            flex-direction: column;
+            box-shadow: -5px 0 20px rgba(0,0,0,0.6);
+            z-index: 10;
+            font-family: 'Fira Code', monospace;
+            transition: all 0.2s;
+        }
+
+        /* 移动端适配: 右侧日志变小且位置调整 */
+        @media (max-width: 768px) {
+            .dashboard {
+                flex-direction: column;
+            }
+            .terminal-panel {
+                width: 100%;
+                max-width: 100%;
+                min-width: auto;
+                height: 32%;     /* 移动端占大约1/3高度，不挡大部分屏幕 */
+                border-left: none;
+                border-top: 1px solid #1f3a3f;
+            }
+            .main-area {
+                height: 68%;
+            }
+            body {
+                overflow: hidden;
+            }
+        }
+
+        /* 左侧登录/主控面板 */
+        .login-panel {
+            background: rgba(10, 20, 28, 0.75);
+            backdrop-filter: blur(10px);
+            border-radius: 0;
+            padding: 2rem 1.8rem;
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            transition: all 0.2s;
+        }
+
+        /* 登录后主界面 (dashboard容器) */
+        .dashboard-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: rgba(5, 12, 18, 0.5);
+            backdrop-filter: blur(4px);
+            padding: 1.5rem;
+            overflow-y: auto;
+            border-radius: 12px 0 0 12px;
+        }
+
+        /* 头部欢迎卡片 */
+        .welcome-header {
+            background: #07161fcc;
+            border-left: 4px solid #2affb6;
+            padding: 1rem 1.2rem;
+            margin-bottom: 1.8rem;
+            border-radius: 12px;
+        }
+        .welcome-header h2 {
+            font-size: 1.3rem;
+            color: #b5ffe0;
+            letter-spacing: 1px;
+        }
+        .welcome-header p {
+            font-size: 0.75rem;
+            color: #7d9eb0;
+            margin-top: 6px;
+        }
+
+        /* 仪表卡片网格 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            background: #071219b3;
+            border: 1px solid #2f5f66;
+            border-radius: 16px;
+            padding: 1rem;
+            backdrop-filter: blur(4px);
+            transition: 0.2s;
+        }
+        .stat-title {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            color: #5ecfbc;
+            letter-spacing: 1px;
+        }
+        .stat-value {
+            font-size: 1.6rem;
+            font-weight: bold;
+            margin-top: 8px;
+            color: #e3fff0;
+        }
+        .stat-sub {
+            font-size: 0.6rem;
+            color: #768e9b;
+            margin-top: 5px;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 14px;
+            margin: 1rem 0 1.5rem;
+            flex-wrap: wrap;
+        }
+        .sec-btn {
+            background: transparent;
+            border: 1px solid #2affb6;
+            color: #c3ffe6;
+            padding: 8px 16px;
+            border-radius: 30px;
+            font-family: monospace;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .sec-btn:hover {
+            background: #1a4f55;
+            box-shadow: 0 0 8px #2affb6;
+        }
+        .logout-btn {
+            border-color: #ff8a7a;
+            color: #ffbcae;
+        }
+        .logout-btn:hover {
+            background: #6e2f2f80;
+        }
+
+        .alert-banner {
+            background: #1a1c2c80;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            border-left: 3px solid #ffb347;
+            margin-top: 1rem;
+        }
+
+        /* 左侧品牌/logo不变 */
+        .brand {
+            margin-bottom: 1.5rem;
+        }
+        .haavk-logo {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #aaffdd, #2affb6);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .tagline {
+            font-size: 0.7rem;
+            color: #6e8b9e;
+            border-left: 2px solid #2affb6;
+            padding-left: 10px;
+            margin-top: 4px;
+        }
+        .status-line {
+            background: #05101680;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 0.7rem;
+            margin: 1rem 0;
+            border: 1px solid #2c4b55;
+        }
+        .input-group {
+            margin-bottom: 1rem;
+        }
+        label {
+            font-size: 0.7rem;
+            color: #8db5c9;
+            margin-bottom: 5px;
+            display: block;
+        }
+        .terminal-input {
+            width: 100%;
+            background: #010a0f;
+            border: 1px solid #2c6a6f;
+            padding: 12px 14px;
+            color: #c0e4ff;
+            font-family: monospace;
+            font-size: 0.85rem;
+            border-radius: 8px;
+            outline: none;
+        }
+        .terminal-input:focus {
+            border-color: #2affb6;
+        }
+        .login-btn {
+            width: 100%;
+            background: #0e2a2e;
+            border: 1px solid #2affb6;
+            color: #baffdd;
+            padding: 12px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+        .quote {
+            margin-top: auto;
+            font-size: 0.65rem;
+            color: #62798a;
+            padding-top: 1rem;
+            border-top: 1px solid #2c4b55;
+            margin-top: 1.5rem;
+        }
+
+        /* 右侧终端样式 */
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: #04080e;
+            border-bottom: 1px solid #1a3b3f;
+            font-size: 0.7rem;
+        }
+        .terminal-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            font-size: 0.7rem;
+            line-height: 1.4;
+            background: #03060c;
+        }
+        .log-line {
+            margin-bottom: 5px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            border-left: 2px solid transparent;
+            padding-left: 8px;
+        }
+        .log-line.info { border-left-color: #2affb6; color: #bbf0e0; }
+        .log-line.error { border-left-color: #ff5a6e; color: #ffb7bb; }
+        .log-line.success { border-left-color: #5effbc; color: #baffd0; }
+        .log-line.command { color: #e7bf6e; }
+        .terminal-footer {
+            padding: 6px 12px;
+            font-size: 0.6rem;
+            background: #030a0e;
+            border-top: 1px solid #1f3a3f;
+        }
+        .toast-msg {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #11181f;
+            border: 1px solid #2affb6;
+            padding: 6px 18px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            z-index: 2000;
+            backdrop-filter: blur(10px);
+            transition: opacity 0.2s;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        .hidden-panel {
+            display: none;
+        }
+        .flex-fill {
+            flex: 1;
+        }
+        button {
+            background: none;
+        }
+        ::-webkit-scrollbar {
+            width: 3px;
+        }
+    </style>
+</head>
+<body>
+<div class="dashboard" id="appContainer">
+    <!-- 左侧动态区域：包含登录界面和登录后的主控界面 -->
+    <div class="main-area" id="mainArea">
+        <!-- 登录界面区块 (默认可见) -->
+        <div id="loginSection" class="login-panel">
+            <div class="brand">
+                <div class="haavk-logo">HAAVK</div>
+                <div class="tagline">塑造未来，今日实现</div>
+            </div>
+            <div class="status-line">
+                <span>▶ status.security.alert</span><br/>
+                <span style="color:#ffb347;">当前安全级别：DELTA</span><br/>
+                <span>▶ access.callsystem.status</span><br/>
+                <span>ERAS系统运行中.. 资源分配效率：97.3%</span><br/>
+                <span>▶ locate.manbrick.units</span><br/>
+                <span>扫描中... 检测到17个未授权访问节点</span><br/>
+                <span>▶ security.breach.report</span><br/>
+                <span style="color:#ff8a7a;">检测到7.1渗透活动！所有单位提高警戒级别</span>
+            </div>
+            <div class="input-group">
+                <label>员工ID / 管理员账号</label>
+                <input type="text" id="loginUsername" class="terminal-input" placeholder="请输入身份标识" autocomplete="off">
+            </div>
+            <div class="input-group">
+                <label>安全访问代码</label>
+                <input type="password" id="loginPassword" class="terminal-input" placeholder="输入安全代码" autocomplete="off">
+            </div>
+            <button id="loginBtn" class="login-btn">⤓ 继续登录 ⤓</button>
+            <div class="quote">
+                “0和1是组成世界的基础架构，掌握信息的人将掌握整个世界。”<br/>
+                -雅各布·哈夫克，集团创始人兼CEO
+            </div>
+        </div>
+
+        <!-- 登录成功后展示的主控面板 (初始隐藏) -->
+        <div id="dashboardSection" class="dashboard-main hidden-panel">
+            <div class="welcome-header">
+                <h2>◆ 欢迎回来，管理员 ◆</h2>
+                <p>HAAVK 内部网络核心面板 | 会话已加密 | 安全等级: <span style="color:#2affb6;">DELTA+</span></p>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-title">ERAS 实时效率</div>
+                    <div class="stat-value">97.3%</div>
+                    <div class="stat-sub">资源分配稳定</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-title">未授权节点</div>
+                    <div class="stat-value">17</div>
+                    <div class="stat-sub">已标记待处理</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-title">渗透告警</div>
+                    <div class="stat-value">7.1</div>
+                    <div class="stat-sub">等级: 警戒中</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-title">安全审计状态</div>
+                    <div class="stat-value">ACTIVE</div>
+                    <div class="stat-sub">实时追踪开启</div>
+                </div>
+            </div>
+            <div class="action-buttons">
+                <button class="sec-btn" id="refreshStatusBtn">⟳ 刷新安全快照</button>
+                <button class="sec-btn logout-btn" id="logoutButton">⤬ 终止会话 / 登出</button>
+                <button class="sec-btn" id="simulateScanBtn">⚡ 执行快速扫描</button>
+            </div>
+            <div class="alert-banner">
+                ⚠ 系统通知: 检测到7.1级渗透活动，所有单位提高警戒级别。建议立即审计接入点。
+                <br> 最后同步: 实时终端日志已记录所有交互行为。
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧终端运行窗口（占约1/4-2/5）显示代码/执行日志 -->
+    <div class="terminal-panel" id="terminalPanel">
+        <div class="terminal-header">
+            <span>>_ HAAVK 实时沙箱 / 审计终端</span>
+            <span>v.secure.2.4</span>
+        </div>
+        <div class="terminal-content" id="terminalLog">
+            <div class="log-line info">[系统] 安全终端已就绪 | 交互日志实时同步</div>
+            <div class="log-line info">[监听] 等待登录凭证验证 (管理员/123456)</div>
+            <div class="log-line command">$ 所有页面操作都会在此显示运行代码逻辑</div>
+        </div>
+        <div class="terminal-footer">
+            <span>● ERAS 审计追踪 | 实时联动</span>
+        </div>
+    </div>
+</div>
+
+<div id="toastMsg" class="toast-msg" style="opacity:0;">系统提示</div>
+
+<script>
+    // DOM 元素
+    const loginSection = document.getElementById('loginSection');
+    const dashboardSection = document.getElementById('dashboardSection');
+    const usernameInput = document.getElementById('loginUsername');
+    const passwordInput = document.getElementById('loginPassword');
+    const loginButton = document.getElementById('loginBtn');
+    const terminalContainer = document.getElementById('terminalLog');
+    const logoutBtn = document.getElementById('logoutButton');
+    const refreshBtn = document.getElementById('refreshStatusBtn');
+    const simulateScan = document.getElementById('simulateScanBtn');
+
+    // 辅助: 添加终端日志
+    function addTerminalLog(message, type = 'info') {
+        const logDiv = document.createElement('div');
+        logDiv.className = `log-line ${type}`;
+        const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
+        logDiv.innerHTML = `[${timestamp}] ${message}`;
+        terminalContainer.appendChild(logDiv);
+        terminalContainer.scrollTop = terminalContainer.scrollHeight;
+        // 限制日志条数过多时清理前端显示 (保留最近200条)
+        while(terminalContainer.children.length > 220) {
+            terminalContainer.removeChild(terminalContainer.firstChild);
+        }
+    }
+
+    // 显示toast
+    function showToast(message, isError = false) {
+        const toast = document.getElementById('toastMsg');
+        toast.style.backgroundColor = isError ? '#2c161e' : '#0e2a2e';
+        toast.style.borderColor = isError ? '#ff6a7c' : '#2affb6';
+        toast.innerText = message;
+        toast.style.opacity = '1';
+        setTimeout(() => {
+            toast.style.opacity = '0';
+        }, 2500);
+    }
+
+    // 登录验证核心逻辑 + 右侧窗口完全同步记录
+    function performLogin() {
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value;
+        
+        addTerminalLog(`> 登录请求提交 | 身份标识: ${username ? username.replace(/./g, '*') : '[空]'}`, 'command');
+        addTerminalLog(`> 正在校验安全凭证... 调用验证模块`, 'info');
+        
+        const isValid = (username === '管理员' && password === '123456');
+        
+        if (isValid) {
+            // 成功流程
+            addTerminalLog(`✓ 身份验证成功！ 权限: 超级管理员 (${username})`, 'success');
+            addTerminalLog(`> ERAS 系统授权完成 | 安全令牌已分发`, 'success');
+            addTerminalLog(`> 加载主控面板资源... 重绘界面`, 'success');
+            showToast('登录成功！ 欢迎访问HAAVK内部网络', false);
+            
+            // 切换界面: 隐藏登录界面，显示登录后的主页
+            loginSection.classList.add('hidden-panel');
+            dashboardSection.classList.remove('hidden-panel');
+            
+            // 记录会话开启的额外日志
+            addTerminalLog(`[系统] 控制面板已解锁 | 管理员权限生效`, 'success');
+            addTerminalLog(`$ 当前会话可执行: 安全快照刷新 / 扫描模拟 / 登出`, 'command');
+            
+            // 附加模拟更新状态栏，同步右侧日志
+            addTerminalLog(`> 检测到未授权节点17个，渗透活动等级7.1，所有模块准备就绪`, 'info');
+        } else {
+            // 失败流程
+            let failReason = '';
+            if (username !== '管理员') failReason = '身份标识无效: 无法匹配管理员账户';
+            else if (password !== '123456') failReason = '安全代码错误: 凭证无效';
+            else failReason = '验证未通过';
+            addTerminalLog(`✗ 登录失败 | ${failReason}`, 'error');
+            addTerminalLog(`> 安全告警: 失败尝试已记录至审计日志`, 'error');
+            showToast(`登录失败: ${failReason}`, true);
+        }
+        addTerminalLog(`————————————————— 验证流程结束 —————————————————`, 'info');
+    }
+
+    // 登出功能: 返回登录界面，重置表单，记录日志
+    function performLogout() {
+        addTerminalLog(`[会话] 管理员请求登出 | 终止当前特权会话`, 'command');
+        // 清除输入框
+        usernameInput.value = '';
+        passwordInput.value = '';
+        // 切换显示登录面板
+        dashboardSection.classList.add('hidden-panel');
+        loginSection.classList.remove('hidden-panel');
+        addTerminalLog(`[系统] 已返回安全登录门户 | 会话已失效，请重新验证`, 'success');
+        showToast('已安全登出，请重新登录', false);
+        addTerminalLog(`> 安全建议: 离开时请确保关闭终端`, 'info');
+    }
+    
+    // 刷新安全快照 (模拟面板数据更新 + 终端记录)
+    function refreshSecuritySnapshot() {
+        addTerminalLog(`> 执行安全快照扫描 | ERAS 实时轮询中...`, 'command');
+        // 模拟更新数值的视觉 (更改dashboard里面的部分stat-value动态)
+        const erasValueElem = document.querySelector('.stats-grid .stat-card:first-child .stat-value');
+        const unauthElem = document.querySelector('.stats-grid .stat-card:nth-child(2) .stat-value');
+        const alertElem = document.querySelector('.stats-grid .stat-card:nth-child(3) .stat-value');
+        if (erasValueElem) {
+            const newEfficiency = (95 + Math.random() * 4).toFixed(1);
+            erasValueElem.innerText = `${newEfficiency}%`;
+            addTerminalLog(`[ERAS] 资源分配效率更新: ${newEfficiency}%`, 'info');
+        }
+        if (unauthElem) {
+            const newNodes = Math.floor(15 + Math.random() * 6);
+            unauthElem.innerText = newNodes;
+            addTerminalLog(`[定位] 未授权访问节点波动: ${newNodes} 个`, 'info');
+        }
+        if (alertElem) {
+            const newAlert = (6.5 + Math.random() * 1.8).toFixed(1);
+            alertElem.innerText = newAlert;
+            addTerminalLog(`[安全报告] 渗透活动指数: ${newAlert}`, 'info');
+        }
+        addTerminalLog(`✓ 快照刷新完成 | 安全级别: DELTA`, 'success');
+        showToast('安全快照已更新', false);
+    }
+    
+    // 模拟快速扫描 - 生成安全日志
+    function simulateFastScan() {
+        addTerminalLog(`[扫描器] 发起快速主动扫描 | 检测异常节点...`, 'command');
+        setTimeout(() => {
+            const mockThreats = Math.floor(Math.random() * 5);
+            addTerminalLog(`[扫描结果] 发现 ${mockThreats} 个可疑连接 | 已上报审计中心`, mockThreats > 2 ? 'error' : 'info');
+            if(mockThreats > 3) {
+                addTerminalLog(`⚠️ 高级别告警: 建议立即封锁相关IP段`, 'error');
+            } else {
+                addTerminalLog(`[扫描完成] 当前网络环境相对稳定`, 'success');
+            }
+            showToast(`快速扫描完成，共检测 ${mockThreats} 个异常`, mockThreats > 2);
+        }, 300);
+        addTerminalLog(`> 扫描任务已异步执行, 等待结果回调`, 'info');
+    }
+
+    // 绑定登录事件与回车
+    loginButton.addEventListener('click', (e) => {
+        e.preventDefault();
+        performLogin();
+    });
+    const handleEnter = (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            performLogin();
+        }
+    };
+    usernameInput.addEventListener('keypress', handleEnter);
+    passwordInput.addEventListener('keypress', handleEnter);
+    
+    // 登出按钮事件 (动态绑定,因为dashboardSection 可能动态生成但一直存在)
+    if(logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            performLogout();
+        });
+    }
+    if(refreshBtn) {
+        refreshBtn.addEventListener('click', () => {
+            refreshSecuritySnapshot();
+        });
+    }
+    if(simulateScan) {
+        simulateScan.addEventListener('click', () => {
+            simulateFastScan();
+        });
+    }
+    
+    // 附加细节: 左侧操作交互如焦点、输入实时联动右侧终端 (展示所有操作同步)
+    let lastFocus = 0;
+    function logFocus(field) {
+        const now = Date.now();
+        if(now - lastFocus > 1200) {
+            addTerminalLog(`[交互] 光标移动至 ${field} 输入区`, 'info');
+            lastFocus = now;
+        }
+    }
+    usernameInput.addEventListener('focus', () => logFocus('身份标识'));
+    passwordInput.addEventListener('focus', () => logFocus('安全访问代码'));
+    let typingTimeout;
+    function logTyping() {
+        if(typingTimeout) clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(() => {
+            addTerminalLog(`[动态感知] 检测到凭证输入活动，验证引擎待命中`, 'info');
+        }, 700);
+    }
+    usernameInput.addEventListener('input', logTyping);
+    passwordInput.addEventListener('input', logTyping);
+    
+    // 额外的登录后交互与更新联动: 当通过界面退出后需要重置一些内部标记
+    // 监听登出时清除主界面状态
+    // 确保所有右侧终端窗口实时显示代码调用栈风格
+    window.addEventListener('DOMContentLoaded', () => {
+        addTerminalLog(`> 安全终端启动 | 左侧登录界面 + 右侧审计终端 (比例优化)`, 'success');
+        addTerminalLog(`> 支持管理员登录，登录后展示完整主控面板 | 日志区域占用约1/4-2/5`, 'command');
+    });
+    
+    // 为了更加准确展示右侧窗口代码运行联动，且支持移动端视觉舒适
+    // 额外处理如果登录成功后，用户再次登出时重置表单，并且清除可能的部分面板状态，以及重置快照内容为默认值？可选。
+    function resetDashboardDefaultStats() {
+        // 当登出时，不必重置仪表盘值，但为了下次登录显示默认推荐，但重新登录时会重新加载面板默认内容（因为面板内容html是写死的静态初始值）
+        // 但是注意如果之前刷新快照修改了数值，登出后再次登录会显示原始静态值（因为重新显示dashboardSection时DOM没有重新生成，只是隐藏显示，所以数值保持修改后的）。
+        // 但为了体验，登出后再登录我们可以手动重置部分显示的统计数值为初始默认。
+        const erasVal = document.querySelector('.stats-grid .stat-card:first-child .stat-value');
+        const unauthVal = document.querySelector('.stats-grid .stat-card:nth-child(2) .stat-value');
+        const alertVal = document.querySelector('.stats-grid .stat-card:nth-child(3) .stat-value');
+        if(erasVal) erasVal.innerText = '97.3%';
+        if(unauthVal) unauthVal.innerText = '17';
+        if(alertVal) alertVal.innerText = '7.1';
+    }
+    // 修改performLogout加入重置仪表数据以便保持初次登录的预期风格
+    const originalLogout = performLogout;
+    window.performLogout = function() {
+        originalLogout();
+        resetDashboardDefaultStats();
+        addTerminalLog(`[维护] 控制面板默认数据已重置`, 'info');
+    };
+    // 覆盖logout监听
+    if(logoutBtn) {
+        // 重新绑定确保使用新的重置逻辑
+        const newLogoutBtn = document.getElementById('logoutButton');
+        if(newLogoutBtn) {
+            newLogoutBtn.removeEventListener('click', performLogout);
+            newLogoutBtn.addEventListener('click', () => {
+                performLogout();
+                resetDashboardDefaultStats();
+            });
+        }
+    }
+    // 重新声明performLogout，解决引用
+    window.performLogoutBound = function() {
+        performLogout();
+        resetDashboardDefaultStats();
+    };
+    if(document.getElementById('logoutButton')) {
+        document.getElementById('logoutButton').onclick = () => {
+            performLogout();
+            resetDashboardDefaultStats();
+        };
+    }
+    
+    // 完成最终优化: 右侧窗口比例缩小，登录后增加丰富主控界面，所有交互代码同步日志
+    addTerminalLog(`[布局] 右侧审计终端已优化宽度比例，登录后将展示核心仪表盘`, 'info');
+</script>
+</body>
+</html>
